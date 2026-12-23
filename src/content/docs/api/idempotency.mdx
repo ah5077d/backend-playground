@@ -1,0 +1,86 @@
+---
+title: 멱등성과 중복 요청
+description: 응답 유실 후 재시도나 더블 클릭으로 결제가 두 번 되는 장면과, 멱등 키 + 유니크 제약으로 한 번만 처리하는 방법
+---
+
+import Idempotency from '../../../components/Idempotency.tsx';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+결제 API가 성공 응답을 보냈는데 네트워크에서 사라졌습니다. 클라이언트는 실패한 줄 알고 다시 보냅니다. 서버 입장에서는 **새 요청과 재시도를 구분할 방법이 없으면** 결제가 두 번 됩니다.
+
+같은 요청을 여러 번 보내도 결과가 한 번 보낸 것과 같은 성질을 **멱등성**(idempotency)이라고 합니다.
+
+## 조작해 보기
+
+상황과 보호 방식을 바꿔 가며 결제가 몇 건 저장되는지 보세요. 특히 "키 조회 후 저장"을 "더블 클릭"으로 돌려 보세요.
+
+<Idempotency client:visible />
+
+## 왜 이런 일이 생기나
+
+- **재시도는 피할 수 없습니다.** 타임아웃, 게이트웨이 재시도, 모바일 네트워크 전환, 사용자의 새로고침까지. 클라이언트는 "처리됐는지 모르는" 상황을 늘 만납니다.
+- HTTP 메서드 중 GET, PUT, DELETE는 멱등하게 설계하지만 **POST는 기본적으로 아닙니다.** 결제, 주문, 송금 같은 POST에는 따로 장치가 필요합니다.
+- 클라이언트가 요청마다 고유한 **멱등 키**를 만들고, 재시도할 때 같은 키를 보냅니다. 서버는 그 키로 "이미 처리했는지"를 판단합니다.
+- "조회해 보고 없으면 저장"은 **조회와 저장 사이에 틈**이 있어 동시 요청을 못 막습니다. DB의 유니크 제약처럼 **한 번에 판단하고 기록하는 장치**가 있어야 합니다.
+
+## 코드 (Spring)
+
+<Tabs>
+  <TabItem label="테이블">
+```sql
+CREATE TABLE idempotency_record (
+  idem_key      VARCHAR(64)  NOT NULL,
+  request_hash  CHAR(64)     NOT NULL,           -- 같은 키에 다른 내용이 오면 거부하려고
+  status        VARCHAR(16)  NOT NULL,           -- PROCESSING / DONE
+  response_body JSON         NULL,
+  created_at    DATETIME(3)  NOT NULL,
+  PRIMARY KEY (idem_key)
+);
+```
+  </TabItem>
+  <TabItem label="처리 흐름">
+```java
+@PostMapping("/payments")
+public ResponseEntity<PayResponse> pay(@RequestHeader("Idempotency-Key") String key,
+                                       @RequestBody @Valid PayRequest req) {
+    String hash = sha256(req);
+    try {
+        idempotencyService.begin(key, hash);            // 트랜잭션 1: INSERT (PROCESSING)
+    } catch (DataIntegrityViolationException dup) {    // 이미 있는 키
+        IdempotencyRecord r = idempotencyService.find(key);
+        if (!r.getRequestHash().equals(hash)) return ResponseEntity.unprocessableEntity().build();
+        if (r.isDone()) return ResponseEntity.ok(r.response());     // 저장된 결과 그대로
+        return ResponseEntity.status(HttpStatus.CONFLICT).build(); // 아직 처리 중
+    }
+    PayResponse res = paymentService.pay(req);          // 실제 결제
+    idempotencyService.complete(key, res);              // 트랜잭션 2: DONE + 응답 저장
+    return ResponseEntity.ok(res);
+}
+```
+  </TabItem>
+  <TabItem label="주문 단위 유니크">
+```java
+// 결제 자체에 자연스러운 유니크 키가 있다면 그걸로도 막을 수 있다
+@Entity
+@Table(uniqueConstraints = @UniqueConstraint(columnNames = {"order_id", "type"}))
+public class Payment { ... }
+```
+  </TabItem>
+</Tabs>
+
+중복 키 에러는 **트랜잭션 밖에서** 잡으세요. 같은 트랜잭션 안에서 `DataIntegrityViolationException`이 나면 그 트랜잭션은 롤백 전용이 되고, Hibernate 세션도 더 쓸 수 없습니다. 위 코드처럼 키 기록을 별도 트랜잭션으로 분리하는 이유입니다.
+
+## 언제 무엇을 쓰나
+
+- **돈, 재고, 포인트처럼 두 번 되면 안 되는 POST**에는 멱등 키를 받습니다. 헤더 이름은 `Idempotency-Key`가 사실상 표준입니다(Stripe 등, IETF 초안).
+- 키는 **클라이언트가 만듭니다**(UUID). 서버가 만들면 재시도할 때 같은 키를 보낼 수 없습니다.
+- 판단은 **DB 유니크 제약**(또는 Redis `SET NX`)처럼 원자적인 장치로. "조회 후 저장"은 동시 요청을 못 막습니다.
+- **같은 키 + 다른 내용**은 거부(422)합니다. 클라이언트 버그로 키를 재사용한 경우를 잡아냅니다.
+- **결제가 실패하면 기록도 정리**하세요. `PROCESSING`으로 남겨 두면 같은 키의 재시도가 계속 409를 받습니다. 실패 결과를 저장하거나 기록을 지워서 다시 시도할 수 있게 합니다.
+- 키는 **영원히 보관하지 않아도 됩니다.** 재시도가 들어올 만한 기간(예: 24시간)만 남기고 지웁니다.
+- 외부 결제사로 보낼 때도 결제사가 주는 멱등 키 · 주문번호를 함께 보내세요. **내 서버와 외부 사이에서도 같은 문제가 생깁니다.**
+
+## 더 보기
+
+- [IETF — The Idempotency-Key HTTP Header Field (draft)](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
+- [Stripe Docs — Idempotent requests](https://docs.stripe.com/api/idempotent_requests)

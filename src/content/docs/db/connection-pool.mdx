@@ -1,0 +1,87 @@
+---
+title: 커넥션 풀 고갈
+description: 트랜잭션 안에서 외부 API를 부르면 DB 커넥션이 바닥나는 과정과, HikariCP 풀 크기·타임아웃을 잡는 방법
+---
+
+import ConnectionPool from '../../../components/ConnectionPool.tsx';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+DB는 멀쩡하고 쿼리도 빠른데 API가 `Connection is not available, request timed out after 30000ms`를 뱉으며 죽습니다. 커넥션 풀이 바닥난 겁니다. 범인은 DB가 아니라 **커넥션을 쥔 채 다른 일을 하는 코드**인 경우가 많습니다.
+
+## 조작해 보기
+
+재생한 뒤 외부 API 응답 시간을 올려 보세요. 줄무늬 칸은 DB에 아무것도 안 하면서 커넥션을 붙잡고 있는 상태입니다. 호출 위치를 바꾸면 무엇이 달라지는지 비교해 보세요.
+
+<ConnectionPool client:visible />
+
+:::note[단순화한 부분]
+요청량, 쿼리 시간, 타임아웃 값은 보기 쉽게 정한 값입니다. HikariCP의 기본 `connectionTimeout`은 30초입니다.
+:::
+
+## 왜 이런 일이 생기나
+
+`@Transactional` 메서드에 들어가면 스프링이 풀에서 커넥션을 하나 꺼내 **메서드가 끝날 때까지** 쥐고 있습니다. 그 안에서 외부 결제 API를 부르면:
+
+- 쿼리는 수 ms면 끝나는데, 커넥션은 외부 응답 시간(수백 ms ~ 수 초) 동안 묶입니다.
+- 필요한 커넥션 수 ≈ **초당 요청 수 × 커넥션을 쥐는 시간**. 쥐는 시간이 10배 늘면 필요한 커넥션도 10배입니다.
+- 풀이 바닥나면 다음 요청은 커넥션을 기다리다 타임아웃으로 실패합니다. 외부 API와 상관없는 조회 API까지 같이 죽습니다.
+
+외부 호출을 트랜잭션 밖으로 빼면, 커넥션은 **실제로 DB를 쓰는 짧은 순간**에만 쓰입니다.
+
+## 코드 (Spring)
+
+<Tabs>
+  <TabItem label="문제가 되는 코드">
+```java
+@Transactional
+public void pay(Long orderId) {
+    Order order = orderRepository.findById(orderId).orElseThrow();
+    PayResult result = pgClient.approve(order);   // 커넥션 쥔 채 1~3초 대기
+    order.markPaid(result.txId());
+}
+```
+  </TabItem>
+  <TabItem label="트랜잭션 나누기">
+```java
+@Service
+@RequiredArgsConstructor
+public class PaymentFacade {               // 트랜잭션 없음
+    private final OrderTxService tx;       // 짧은 트랜잭션들
+    private final PgClient pgClient;
+
+    public void pay(Long orderId) {
+        PayRequest req = tx.startPayment(orderId);      // 트랜잭션 1: 상태 PAYING
+        PayResult result = pgClient.approve(req);       // 커넥션 없이 외부 호출
+        tx.completePayment(orderId, result);            // 트랜잭션 2: 상태 PAID
+    }
+}
+```
+외부 호출이 실패하거나 응답이 유실되면 주문이 `PAYING`에 남습니다. 결제사 조회 API로 상태를 맞추는 재처리 작업을 함께 둡니다.
+  </TabItem>
+  <TabItem label="HikariCP 설정">
+```yaml
+spring:
+  jpa:
+    open-in-view: false            # 요청 끝까지 영속성 컨텍스트를 열어 두지 않음
+  datasource:
+    hikari:
+      maximum-pool-size: 20        # 기본 10
+      connection-timeout: 3000     # 커넥션 대기 최대 3초 (기본 30초)
+      max-lifetime: 1740000        # DB의 wait_timeout 보다 짧게
+      leak-detection-threshold: 10000  # 10초 넘게 쥔 커넥션은 스택트레이스 로그
+```
+  </TabItem>
+</Tabs>
+
+## 언제 무엇을 쓰나
+
+- **트랜잭션 안에서 외부 호출 금지**를 기본 규칙으로 둡니다. 메시지 발행, 파일 업로드, 메일 발송도 마찬가지입니다. 커밋 후에 해야 하는 일은 `@TransactionalEventListener(phase = AFTER_COMMIT)`로 뺍니다.
+- **`spring.jpa.open-in-view`는 false**를 권합니다. 기본값 true면 트랜잭션이 끝나도 요청이 끝날 때까지 커넥션을 쥐고 있을 수 있습니다. 스프링 부트도 시작할 때 경고를 남깁니다.
+- **풀은 크다고 좋지 않습니다.** DB가 동시에 처리할 수 있는 양은 CPU 코어 수에 묶여 있습니다. HikariCP 문서의 출발점은 `코어 수 × 2 + 디스크 수` 정도입니다. 파드 수 × 풀 크기가 DB `max_connections`를 넘지 않는지도 확인하세요. 파드가 HPA로 늘어나면 커넥션도 같이 늘어납니다.
+- **`connectionTimeout`을 짧게.** 30초 동안 기다리게 하면 스레드까지 같이 쌓입니다. 빨리 실패하는 편이 전체를 살립니다.
+- **지표로 보세요.** Actuator + Micrometer의 `hikaricp_connections_active`, `hikaricp_connections_pending`, `hikaricp_connections_acquire_seconds`를 대시보드에 두면, 고갈되기 전에 보입니다.
+
+## 더 보기
+
+- [HikariCP — Configuration](https://github.com/brettwooldridge/HikariCP#gear-configuration-knobs-baby)
+- [HikariCP Wiki — About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)

@@ -1,0 +1,34 @@
+.ln { padding: 6px 16px 14px; }
+.ln-head { display: grid; grid-template-columns: 1fr 9rem 1fr; padding: 8px 0 10px; font-size: .78rem; font-weight: 650; }
+.ln-head .a { color: var(--a); }
+.ln-head .b { color: var(--b); text-align: right; }
+.ln-head .mid { text-align: center; color: var(--muted); font-weight: 500; }
+.ln-row { display: grid; grid-template-columns: 1fr 9rem 1fr; align-items: center; min-height: 2.6rem; transition: opacity .25s; }
+.ln-row.future { opacity: 0; pointer-events: none; }
+.ln-row.past { opacity: .55; }
+.ln-mid { position: relative; align-self: stretch; display: grid; place-items: center; }
+.ln-mid::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1.5px dashed var(--hair); }
+.ln-dot { position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--line); }
+.ln-row.a .ln-dot { background: var(--a); }
+.ln-row.b .ln-dot { background: var(--b); }
+.ln-delta { position: relative; z-index: 1; padding: 2px 8px; border-radius: 6px; background: var(--panel); box-shadow: 0 0 0 1px var(--hair); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+.ln-delta.bad { color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.ln-delta.good { color: var(--good); box-shadow: 0 0 0 1px var(--good); }
+.ln-side { min-width: 0; padding: 4px 0; }
+.ln-side.b { display: flex; justify-content: flex-end; }
+.ln-cell { display: inline-flex; flex-direction: column; gap: 3px; max-width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--hair); background: var(--panel); }
+.ln-row.a .ln-cell { border-left: 3px solid var(--a); }
+.ln-row.b .ln-cell { border-right: 3px solid var(--b); text-align: right; align-items: flex-end; }
+.ln-row.now .ln-cell { box-shadow: 0 0 0 2px var(--ink); }
+.ln-cell.wait { border-style: dashed; background: var(--wash); }
+.ln-cell.bad { background: var(--bad-soft); }
+.ln-cell.bad .ln-text { color: var(--bad); font-weight: 600; }
+.ln-cell.good .ln-text { color: var(--good); font-weight: 600; }
+.ln-text { font-size: .82rem; }
+.ln-sql { font-size: .72rem; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 640px) {
+  .ln { padding: 6px 10px 12px; }
+  .ln-head, .ln-row { grid-template-columns: 1fr 4.6rem 1fr; }
+  .ln-delta { font-size: .66rem; padding: 2px 5px; white-space: normal; text-align: center; }
+  .ln-sql { display: none; }
+}

@@ -1,0 +1,27 @@
+.cp-fields { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.cp-stage { display: grid; grid-template-columns: 9rem 1fr 8.5rem; gap: 18px; align-items: start; padding: 18px 16px 10px; }
+@media (max-width: 680px) { .cp-stage { grid-template-columns: 1fr; } }
+.cp-label { display: block; font-size: .74rem; color: var(--muted); margin-bottom: 6px; }
+.cp-queue b { font-size: 1.5rem; font-weight: 650; }
+.cp-queue b.bad { color: var(--bad); }
+.cp-qbar { height: 8px; border-radius: 4px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; margin-bottom: 6px; }
+.cp-qbar i { display: block; height: 100%; background: var(--bad); transition: width .15s; }
+.cp-conns { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.cp-conns i { aspect-ratio: 1.6; border-radius: 4px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--hair); }
+.cp-conns i.db1, .cp-conns i.db2 { background: var(--a); box-shadow: none; }
+.cp-conns i.ext { background: repeating-linear-gradient(135deg, var(--bad) 0 3px, var(--bad-soft) 3px 7px); box-shadow: inset 0 0 0 1px var(--bad); }
+.cp-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: .7rem; color: var(--muted); }
+.cp-legend span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.cp-legend .db::before { background: var(--a); }
+.cp-legend .ext::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, var(--bad-soft) 2px 4px); }
+.cp-legend .free::before { background: var(--wash); box-shadow: inset 0 0 0 1px var(--hair); }
+.cp-stats { display: grid; gap: 8px; }
+.cp-stats div { display: flex; justify-content: space-between; align-items: baseline; font-size: .76rem; color: var(--muted); }
+.cp-stats b { font-size: 1rem; color: var(--ink); }
+.cp-stats b.bad { color: var(--bad); }
+.cp-chart { display: flex; gap: 2px; align-items: flex-end; height: 4rem; margin: 4px 16px 12px; border-bottom: 1px solid var(--hair); }
+.cp-col { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
+.cp-col i { display: block; border-radius: 1px; }
+.cp-col .ok { background: var(--good); opacity: .7; }
+.cp-col .fail { background: var(--bad); }
+.cp-hint { margin-left: 8px; font-size: .74rem; color: var(--muted); }

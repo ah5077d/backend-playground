@@ -1,0 +1,96 @@
+---
+title: 데드락
+description: 두 이체가 서로 반대 순서로 계좌를 잠그면 생기는 데드락, InnoDB의 감지와 롤백, 잠금 순서로 예방하는 방법
+---
+
+import Deadlock from '../../../components/Deadlock.tsx';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+A는 1번 계좌에서 2번으로, B는 2번에서 1번으로 동시에 이체합니다. 둘 다 "보내는 계좌부터 잠그고, 받는 계좌를 잠근다"는 평범한 코드인데, 운이 나쁘면 **서로가 서로를 영원히 기다립니다.**
+
+## 조작해 보기
+
+잠그는 순서를 바꿔서 재생해 보세요. 아래 대기 그래프에 **원이 생기는 순간**이 데드락입니다.
+
+<Deadlock client:visible />
+
+## 왜 이런 일이 생기나
+
+데드락은 네 가지가 동시에 성립할 때 생깁니다.
+
+1. 자원을 한 번에 한 트랜잭션만 쥘 수 있다 (배타 락)
+2. 쥔 채로 다른 자원을 기다린다
+3. 남이 쥔 걸 빼앗을 수 없다
+4. **기다림이 원을 이룬다**: A → B → A
+
+앞의 셋은 DB 락의 성질이라 바꾸기 어렵습니다. 그래서 실무에서는 **4번, 원이 생기지 않게** 합니다. 모두가 같은 순서로 잠그면 원이 생길 수 없습니다.
+
+InnoDB는 락을 기다릴 때마다 대기 그래프를 확인해서 원을 찾으면 **한 트랜잭션을 골라 롤백**합니다. 보통 바꾼 행이 적은 쪽이 희생됩니다. 희생된 쪽은 `ERROR 1213 (40001): Deadlock found when trying to get lock`을 받습니다.
+
+## 코드 (Spring Data JPA)
+
+<Tabs>
+  <TabItem label="데드락이 나는 코드">
+```java
+@Transactional
+public void transfer(Long fromId, Long toId, long amount) {
+    Account from = accountRepository.findByIdForUpdate(fromId);  // 보내는 쪽 먼저
+    Account to   = accountRepository.findByIdForUpdate(toId);    // 받는 쪽 나중
+    from.withdraw(amount);
+    to.deposit(amount);
+}
+```
+  </TabItem>
+  <TabItem label="잠금 순서 고정">
+```java
+@Transactional
+public void transfer(Long fromId, Long toId, long amount) {
+    // 방향과 상관없이 id가 작은 계좌부터 잠근다
+    Long first = Math.min(fromId, toId), second = Math.max(fromId, toId);
+    Account a = accountRepository.findByIdForUpdate(first);
+    Account b = accountRepository.findByIdForUpdate(second);
+
+    Account from = a.getId().equals(fromId) ? a : b;
+    Account to   = from == a ? b : a;
+    from.withdraw(amount);
+    to.deposit(amount);
+}
+
+// Repository
+@Lock(LockModeType.PESSIMISTIC_WRITE)
+@Query("select a from Account a where a.id = :id")
+Account findByIdForUpdate(@Param("id") Long id);
+```
+  </TabItem>
+  <TabItem label="그래도 났을 때 재시도">
+```java
+@Service
+@RequiredArgsConstructor
+public class TransferFacade {
+    private final TransferService transferService;   // @Transactional 은 이쪽
+
+    // 재시도는 트랜잭션 바깥에서: 매번 새 트랜잭션으로 처음부터
+    @Retryable(retryFor = CannotAcquireLockException.class,
+               maxAttempts = 3, backoff = @Backoff(delay = 50, multiplier = 2, random = true))
+    public void transfer(Long fromId, Long toId, long amount) {
+        transferService.transfer(fromId, toId, amount);
+    }
+}
+```
+스프링은 MySQL 1213 에러를 `CannotAcquireLockException`(`PessimisticLockingFailureException` 계열)으로 바꿔 줍니다.
+  </TabItem>
+</Tabs>
+
+## 언제 무엇을 쓰나
+
+- **여러 행을 잠그는 코드는 항상 같은 순서로.** id 오름차순처럼 규칙을 정하고 팀이 공유합니다.
+- **트랜잭션을 짧게.** 락을 쥔 채 외부 API를 부르거나 오래 계산하면, 겹칠 확률과 기다리는 시간이 함께 늘어납니다.
+- **인덱스를 확인하세요.** `WHERE` 조건에 인덱스가 없으면 InnoDB가 스캔하면서 훨씬 많은 행(심하면 테이블 전체)을 잠급니다. 생각지 못한 데드락의 흔한 원인입니다.
+- **REPEATABLE READ의 갭 락**도 데드락을 만듭니다. 없는 행을 `FOR UPDATE`로 조회한 뒤 INSERT하는 패턴(동시에 두 요청)에서 자주 생깁니다.
+- **완전히 없앨 수는 없다고 보고 재시도를 준비**합니다. 재시도는 트랜잭션 바깥에서, 횟수를 작게, 간격에 무작위를 섞어서.
+- 원인 분석은 `SHOW ENGINE INNODB STATUS`의 `LATEST DETECTED DEADLOCK`에서 시작합니다. 운영에서는 `innodb_print_all_deadlocks = ON`으로 에러 로그에 전부 남겨 두면 좋습니다(RDS는 파라미터 그룹에서 설정).
+
+## 더 보기
+
+- [MySQL 8.4 Reference — Deadlocks in InnoDB](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks.html)
+- [MySQL 8.4 Reference — How to Minimize and Handle Deadlocks](https://dev.mysql.com/doc/refman/8.4/en/innodb-deadlocks-handling.html)
