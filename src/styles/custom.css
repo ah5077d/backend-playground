@@ -1,0 +1,16 @@
+/* 포인트 색: 오렌지 (Hanna.log 와 같은 톤) */
+:root {
+  --sl-color-accent-low: #3a1e06;
+  --sl-color-accent: #f0883e;
+  --sl-color-accent-high: #ffd8b5;
+  --sl-font-system: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffe8d6;
+  --sl-color-accent: #bc4c00;
+  --sl-color-accent-high: #6e3b10;
+}
+:root[data-theme='dark'] {
+  --sl-color-black: #0d1117;
+}
+.sl-markdown-content { line-height: 1.8; }

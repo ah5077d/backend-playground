@@ -1,0 +1,117 @@
+---
+title: 동시 출금과 락
+description: 두 요청이 동시에 같은 잔액에서 출금하면 무슨 일이 생기는지, 락 없음 · 비관적 락 · 낙관적 락으로 비교합니다.
+---
+
+import RaceSimulator from '../../../components/RaceSimulator.tsx';
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+잔액이 **1,000**인 지갑에서, 두 요청이 **동시에 700씩** 출금합니다.
+정상이라면 한 건만 성공하고 다른 한 건은 "잔액 부족"으로 거절돼야 합니다.
+
+## 조작해 보기
+
+<RaceSimulator client:visible />
+
+<Aside type="tip">
+  **⏭ 한 단계**로 천천히 넘기면서, 요청 B가 잔액을 **언제** 읽는지 보세요. 세 방식의 차이는 결국 거기서 갈립니다.
+</Aside>
+
+## 왜 이런 일이 생기나
+
+**락 없음**에서 문제는 "읽고 → 판단하고 → 쓰는" 사이에 틈이 있다는 것입니다.
+
+1. A가 잔액 1,000을 읽고
+2. A가 쓰기 **전에** B도 1,000을 읽습니다
+3. 둘 다 "충분하다"고 판단하고, 각자 `1,000 − 700 = 300`을 씁니다
+
+B는 이미 바뀐 값을 모른 채 **예전 값으로 계산해 덮어썼습니다.** 이걸 **Lost Update(갱신 손실)** 라고 합니다.
+트랜잭션을 썼는데도 생기는 이유는, MySQL 기본 격리 수준(REPEATABLE READ)에서 일반 `SELECT`는 **잠그지 않고** 스냅샷을 읽기 때문입니다.
+
+## 두 가지 해결 방법
+
+| | 비관적 락 | 낙관적 락 |
+|---|---|---|
+| 생각 | "충돌이 날 것이다" → 먼저 잠근다 | "충돌은 드물다" → 쓸 때 확인한다 |
+| 방법 | `SELECT ... FOR UPDATE` | `version` 컬럼, `WHERE version = ?` |
+| 충돌 시 | 뒤 요청이 **기다림** | 뒤 요청이 **실패** → 재시도 or 거절 |
+| 잘 맞는 곳 | 같은 행에 요청이 자주 몰림 (잔액, 재고) | 충돌이 드문 수정 (게시글, 설정) |
+| 주의 | 잠금 대기·데드락, 트랜잭션을 짧게 | 충돌이 잦으면 재시도 폭주 |
+
+## 코드 (Spring Data JPA)
+
+<Tabs>
+  <TabItem label="비관적 락">
+
+```java
+public interface WalletRepository extends JpaRepository<Wallet, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)   // SELECT ... FOR UPDATE
+    @Query("select w from Wallet w where w.id = :id")
+    Optional<Wallet> findForUpdate(@Param("id") Long id);
+}
+
+@Transactional
+public void withdraw(Long walletId, BigDecimal amount) {
+    Wallet wallet = wallets.findForUpdate(walletId).orElseThrow();   // 여기서 잠금
+    if (wallet.getBalance().compareTo(amount) < 0) {
+        throw new InsufficientBalanceException();
+    }
+    wallet.withdraw(amount);
+}   // 커밋되면서 잠금 해제
+```
+
+  </TabItem>
+  <TabItem label="낙관적 락">
+
+```java
+@Entity
+public class Wallet {
+    @Id Long id;
+    BigDecimal balance;
+
+    @Version            // UPDATE ... WHERE id = ? AND version = ?
+    Long version;
+}
+
+// spring-retry: 버전 충돌이면 최대 3번 다시 시도
+@Retryable(retryFor = ObjectOptimisticLockingFailureException.class, maxAttempts = 3)
+@Transactional
+public void withdraw(Long walletId, BigDecimal amount) {
+    Wallet wallet = wallets.findById(walletId).orElseThrow();
+    if (wallet.getBalance().compareTo(amount) < 0) {
+        throw new InsufficientBalanceException();
+    }
+    wallet.withdraw(amount);
+}   // 커밋 때 version 이 바뀌었으면 예외 → 재시도
+```
+
+  </TabItem>
+  <TabItem label="원자적 UPDATE">
+
+```sql
+-- 조건과 차감을 한 문장으로: 잔액이 충분할 때만 1건 반영
+UPDATE wallet
+   SET balance = balance - 700
+ WHERE id = 1
+   AND balance >= 700;
+-- 반영된 행이 0이면 잔액 부족
+```
+
+읽고-판단하고-쓰는 단계를 DB 한 문장으로 합치면 틈 자체가 없어집니다. 규칙이 단순할 때 가장 가볍습니다.
+다만 수수료 계산, 원장 기록처럼 **여러 테이블을 함께 바꿔야 하면** 결국 락이 필요합니다.
+
+  </TabItem>
+</Tabs>
+
+## 실무에서 기억할 것
+
+- 돈·재고처럼 **같은 행에 요청이 몰리는 곳은 비관적 락**이 기본입니다. 낙관적 락은 충돌이 잦으면 재시도가 몰려 오히려 느려집니다.
+- 잠그는 범위와 시간을 짧게: **잠금을 잡은 채 외부 API를 호출하지 마세요.** 그 시간 동안 다른 요청이 전부 기다립니다.
+- 여러 행을 잠글 때는 **항상 같은 순서**(예: id 오름차순)로 잠가야 데드락을 피합니다.
+- 락으로 동시성은 막아도 **같은 요청이 두 번 오는 것**(네트워크 재시도)은 못 막습니다. 그건 멱등키로 막습니다.
+
+## 더 보기
+
+- 실제 MySQL로 동시 출금 20건을 검증한 코드: [payment-ledger-demo](https://github.com/ah5077d/payment-ledger-demo)
+- 출금 흐름 전체 설계: [잔액이 틀어지지 않는 출금 흐름 설계하기](https://ah5077d.github.io/posts/payment-ledger-design/)

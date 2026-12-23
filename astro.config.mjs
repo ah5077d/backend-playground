@@ -1,0 +1,29 @@
+// @ts-check
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+import react from '@astrojs/react';
+
+export default defineConfig({
+  site: 'https://ah5077d.github.io',
+  base: '/backend-playground',
+  integrations: [
+    starlight({
+      title: 'Backend Playground',
+      description: '눈으로 보고 직접 조작하며 배우는 백엔드 — 동시성, 트랜잭션, DB, 인프라',
+      defaultLocale: 'root',
+      locales: { root: { label: '한국어', lang: 'ko' } },
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/ah5077d/backend-playground' }],
+      customCss: ['./src/styles/custom.css'],
+      lastUpdated: true,
+      editLink: { baseUrl: 'https://github.com/ah5077d/backend-playground/edit/main/' },
+      sidebar: [
+        { label: '시작하기', items: [{ label: '이 사이트 사용법', slug: 'guide' }] },
+        {
+          label: '동시성 · 트랜잭션',
+          items: [{ label: '동시 출금과 락', slug: 'concurrency/withdraw-lock' }],
+        },
+      ],
+    }),
+    react(),
+  ],
+});

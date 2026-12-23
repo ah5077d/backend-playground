@@ -1,0 +1,34 @@
+---
+title: Backend Playground
+description: 눈으로 보고 직접 조작하며 배우는 백엔드
+template: splash
+hero:
+  tagline: 글로만 읽으면 헷갈리는 백엔드 개념을, 직접 재생하고 조작하면서 봅니다.<br/>동시성 · 트랜잭션 · DB · 인프라 · 보안
+  actions:
+    - text: 첫 플레이그라운드 열기
+      link: concurrency/withdraw-lock/
+      icon: right-arrow
+    - text: 사용법
+      link: guide/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## 플레이그라운드
+
+<CardGrid>
+  <LinkCard title="동시 출금과 락" href="concurrency/withdraw-lock/" description="두 요청이 동시에 출금하면? 락 없음 · 비관적 락 · 낙관적 락을 같은 장면으로 비교합니다." />
+  <Card title="N+1 문제" icon="seti:db">준비 중 — 게시글 10개 조회에 쿼리가 11번 나가는 장면</Card>
+  <Card title="인덱스 탐색" icon="magnifier">준비 중 — B+Tree 에서 값을 찾아가는 경로</Card>
+  <Card title="롤링 업데이트와 Probe" icon="rocket">준비 중 — maxSurge · maxUnavailable 에 따라 파드가 바뀌는 순서</Card>
+  <Card title="타임아웃 연쇄" icon="warning">준비 중 — 뒤쪽 서비스 하나가 느려지면 앞쪽까지 죽는 과정</Card>
+  <Card title="JWT 해부" icon="seti:lock">준비 중 — 토큰을 나눠 보고, 값을 바꿔 서명이 깨지는 것 보기</Card>
+</CardGrid>
+
+## 누구를 위한 사이트인가요
+
+- 개념은 들어 봤는데 **실제로 무슨 일이 일어나는지** 그림이 안 그려지는 주니어 백엔드 개발자
+- 팀에 설명할 때 **"이거 한 번 눌러 보세요"** 로 보여 줄 자료가 필요한 사람
+
+모든 페이지는 같은 순서로 되어 있습니다: **조작해 보기 → 왜 이런 일이 → 코드 (Spring) → 언제 무엇을 쓰나**
