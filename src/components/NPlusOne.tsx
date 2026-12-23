@@ -24,30 +24,42 @@ function queries(mode: Mode, n: number): { sql: string; phase: 'posts' | 'author
 const CODE: Record<Mode, { lines: string[]; postsLine: number; authorsLine: number }> = {
   lazy: {
     lines: [
-      'List<Post> posts = postRepository.findAll(PageRequest.of(0, n));',
+      'List<Post> posts = postRepository',
+      '    .findAll(PageRequest.of(0, n));',
       'for (Post p : posts) {',
-      '    p.getAuthor().getName();   // 지연 로딩: 여기서 한 명씩 조회',
+      '    // 지연 로딩: 여기서 한 명씩 조회',
+      '    p.getAuthor().getName();',
       '}',
     ],
-    postsLine: 0, authorsLine: 2,
+    postsLine: 1, authorsLine: 4,
   },
   join: {
     lines: [
-      '@Query("select p from Post p join fetch p.author")',
+      '@Query("select p from Post p',
+      '        join fetch p.author")',
       'List<Post> findAllWithAuthor(Pageable pageable);',
       '',
-      'for (Post p : posts) p.getAuthor().getName();   // 이미 로딩됨',
+      'for (Post p : posts) {',
+      '    // 이미 로딩됨: 쿼리 없음',
+      '    p.getAuthor().getName();',
+      '}',
     ],
-    postsLine: 0, authorsLine: 3,
+    postsLine: 1, authorsLine: 6,
   },
   batch: {
     lines: [
-      'spring.jpa.properties.hibernate.default_batch_fetch_size=10',
+      '# application.yml',
+      'spring.jpa.properties:',
+      '  hibernate.default_batch_fetch_size: 10',
       '',
-      'List<Post> posts = postRepository.findAll(PageRequest.of(0, n));',
-      'for (Post p : posts) p.getAuthor().getName();   // 10명씩 IN 으로',
+      'List<Post> posts = postRepository',
+      '    .findAll(PageRequest.of(0, n));',
+      'for (Post p : posts) {',
+      '    // 10명씩 IN 으로 묶어 조회',
+      '    p.getAuthor().getName();',
+      '}',
     ],
-    postsLine: 2, authorsLine: 3,
+    postsLine: 5, authorsLine: 8,
   },
 };
 

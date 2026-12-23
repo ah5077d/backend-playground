@@ -13,17 +13,23 @@ export const Icon = {
 export function useStepper(total: number, intervalMs = 900, deps: unknown[] = []) {
   const [shown, setShown] = useState(0);
   const [playing, setPlaying] = useState(false);
-  useEffect(() => { setShown(0); setPlaying(false); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  // 모드가 바뀌면 "같은 렌더 안에서" 처음으로 되돌린다.
+  // (effect로 되돌리면 한 번은 이전 단계 번호로 새 시나리오를 그려서, 단계 수가 줄어든 경우 화면이 깨진다)
+  const key = JSON.stringify(deps);
+  const [lastKey, setLastKey] = useState(key);
+  let cur = shown;
+  if (key !== lastKey) { setLastKey(key); setShown(0); setPlaying(false); cur = 0; }
+  cur = Math.max(0, Math.min(total, cur));
   useEffect(() => {
     if (!playing) return;
-    if (shown >= total) { setPlaying(false); return; }
-    const t = window.setTimeout(() => setShown((n) => n + 1), intervalMs);
+    if (cur >= total) { setPlaying(false); return; }
+    const t = window.setTimeout(() => setShown((n) => Math.min(total, n + 1)), intervalMs);
     return () => window.clearTimeout(t);
-  }, [playing, shown, total, intervalMs]);
+  }, [playing, cur, total, intervalMs]);
   return {
-    shown, playing, done: shown >= total, total,
+    shown: cur, playing: playing && key === lastKey, done: cur >= total, total,
     go: (n: number) => { setPlaying(false); setShown(Math.max(0, Math.min(total, n))); },
-    toggle: () => { if (playing) setPlaying(false); else { if (shown >= total) setShown(0); setPlaying(true); } },
+    toggle: () => { if (playing) setPlaying(false); else { if (cur >= total) setShown(0); setPlaying(true); } },
   };
 }
 
