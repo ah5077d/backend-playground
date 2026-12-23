@@ -19,11 +19,11 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 <CardGrid>
   <LinkCard title="동시 출금과 락" href="concurrency/withdraw-lock/" description="두 요청이 동시에 출금하면? 락 없음 · 비관적 락 · 낙관적 락을 같은 장면으로 비교합니다." />
-  <Card title="N+1 문제" icon="seti:db">준비 중 — 게시글 10개 조회에 쿼리가 11번 나가는 장면</Card>
-  <Card title="인덱스 탐색" icon="magnifier">준비 중 — B+Tree 에서 값을 찾아가는 경로</Card>
-  <Card title="롤링 업데이트와 Probe" icon="rocket">준비 중 — maxSurge · maxUnavailable 에 따라 파드가 바뀌는 순서</Card>
-  <Card title="타임아웃 연쇄" icon="warning">준비 중 — 뒤쪽 서비스 하나가 느려지면 앞쪽까지 죽는 과정</Card>
-  <Card title="JWT 해부" icon="seti:lock">준비 중 — 토큰을 나눠 보고, 값을 바꿔 서명이 깨지는 것 보기</Card>
+  <LinkCard title="N+1 문제" href="db/n-plus-one/" description="게시글 목록을 불러왔을 뿐인데 쿼리가 N+1번. fetch join과 batch size로 줄여 봅니다." />
+  <LinkCard title="인덱스 탐색" href="db/index-btree/" description="B+Tree에서 값을 찾아가는 경로와, 풀 스캔·범위 조회에서 읽는 페이지 수를 비교합니다." />
+  <LinkCard title="롤링 업데이트와 Probe" href="infra/rolling-update/" description="maxSurge · maxUnavailable에 따라 파드가 바뀌는 순서, readinessProbe가 없을 때의 에러." />
+  <LinkCard title="타임아웃 연쇄" href="network/timeout-cascade/" description="외부 API 하나가 느려지면 상관없는 기능까지 죽는 과정. 타임아웃과 서킷 브레이커로 막아 봅니다." />
+  <LinkCard title="JWT 해부" href="security/jwt/" description="토큰을 세 부분으로 나눠 보고, 페이로드를 바꿔 서명 검증에서 걸리는 걸 확인합니다." />
 </CardGrid>
 
 ## 누구를 위한 사이트인가요

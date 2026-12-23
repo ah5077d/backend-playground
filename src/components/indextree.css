@@ -1,0 +1,20 @@
+.it-sql { padding: 10px 16px; font-size: .78rem; color: var(--muted); border-bottom: 1px solid var(--hair); }
+.it-scroll { overflow-x: auto; padding: 12px 8px 4px; }
+.it-svg { display: block; width: 100%; min-width: 600px; height: auto; }
+.it-node rect { fill: var(--panel); stroke: var(--hair); stroke-width: 1.2; transition: all .25s; }
+.it-node text { font-size: 11.5px; fill: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+.it-node.on rect { stroke: var(--a); fill: var(--a-soft); }
+.it-node.on text { fill: var(--ink); }
+.it-node.now rect { stroke-width: 2.4; }
+.it-node text.hit { fill: var(--good); font-weight: 700; }
+.it-edge { stroke: var(--hair); stroke-width: 1.2; transition: stroke .25s; }
+.it-edge.on { stroke: var(--a); stroke-width: 2; }
+.it-sib { stroke: var(--hair); stroke-width: 1; stroke-dasharray: 3 3; }
+.it-sib.on { stroke: var(--a); stroke-dasharray: none; stroke-width: 2; }
+.it-lv { font-size: 10px; fill: var(--muted); }
+.it-meter { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; padding: 10px 16px 12px; border-top: 1px solid var(--hair); }
+.it-meter div { display: flex; flex-direction: column; }
+.it-meter small { font-size: .72rem; color: var(--muted); }
+.it-meter b { font-size: 1.4rem; letter-spacing: -.02em; }
+.it-meter b.bad { color: var(--bad); }
+.it-meter p { margin: 0; flex: 1 1 260px; color: var(--muted); font-size: .84rem; }

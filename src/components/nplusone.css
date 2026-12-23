@@ -1,0 +1,24 @@
+.np-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; padding: 16px; }
+@media (max-width: 720px) { .np-stage { grid-template-columns: 1fr; } }
+.np-code { background: var(--wash); border-radius: 10px; padding: 10px 0; align-self: start; font-size: .76rem; }
+.np-line { padding: 3px 14px; white-space: pre-wrap; color: var(--muted); border-left: 3px solid transparent; transition: background .2s; }
+.np-line.on { color: var(--ink); background: var(--a-soft); border-left-color: var(--a); }
+.np-log { min-width: 0; }
+.np-log-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid var(--hair); color: var(--muted); font-size: .8rem; }
+.np-log-head strong { font-size: 1.6rem; color: var(--ink); letter-spacing: -.02em; }
+.np-log-head small { font-size: .8rem; color: var(--muted); margin-left: 2px; font-weight: 400; }
+.np-log ol { list-style: none; margin: 0; padding: 6px 0 0; max-height: 17rem; overflow: auto; }
+.np-log li { display: grid; grid-template-columns: 2em 1fr; gap: 6px; padding: 4px 0; border-bottom: 1px dashed var(--hair); }
+.np-log li .no { color: var(--muted); font-size: .72rem; text-align: right; padding-top: 1px; }
+.np-log li code { font-size: .74rem; white-space: pre-wrap; background: none; padding: 0; color: var(--ink); }
+.np-log li.q-authors code { color: var(--muted); }
+.np-log li.now code { color: var(--ink); font-weight: 600; }
+.np-log li.now { background: var(--wash); }
+.np-log .np-empty { display: block; border: 0; color: var(--muted); padding: 3rem 0; text-align: center; }
+.np-compare { padding: 4px 16px 14px; display: grid; gap: 6px; }
+.np-bar { display: grid; grid-template-columns: 8.5rem 1fr 2.5rem; align-items: center; gap: 10px; font-size: .8rem; color: var(--muted); }
+.np-bar .track { height: 8px; background: var(--wash); border-radius: 4px; overflow: hidden; }
+.np-bar .track i { display: block; height: 100%; background: var(--line); border-radius: 4px; transition: width .3s; }
+.np-bar.on { color: var(--ink); font-weight: 600; }
+.np-bar.on .track i { background: var(--a); }
+.np-bar .val { text-align: right; }

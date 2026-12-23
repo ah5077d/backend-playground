@@ -1,0 +1,65 @@
+---
+title: 인덱스 탐색
+description: B+Tree 인덱스에서 값을 찾아가는 경로를 따라가며, 인덱스가 있을 때와 없을 때 읽는 페이지 수를 비교합니다
+---
+
+import IndexTree from '../../../components/IndexTree.tsx';
+
+인덱스가 빠르다는 건 다들 압니다. 그런데 **왜** 빠른지, 범위 조회는 어떻게 하는지는 그림으로 보면 훨씬 쉽습니다. MySQL InnoDB의 인덱스는 B+Tree입니다.
+
+## 조작해 보기
+
+찾을 값을 바꾸고, 인덱스 탐색 · 풀 스캔 · 범위 조회에서 **읽은 페이지 수**를 비교해 보세요.
+
+<IndexTree client:visible />
+
+## 왜 이런 일이 생기나
+
+B+Tree는 세 층으로 되어 있습니다.
+
+- **루트 / 중간 노드**: 키 범위만 들고 있는 안내판. "100보다 작으면 왼쪽" 같은 식으로 다음에 내려갈 페이지를 알려 줍니다.
+- **리프 노드**: 실제 키(와 행 위치)가 정렬되어 있고, 옆 리프와 연결되어 있습니다.
+
+그래서 값 하나를 찾을 때 읽는 페이지 수는 **트리 높이**만큼입니다. 실제 InnoDB 페이지는 16KB라 한 노드에 키가 수백 개 들어가고, 수천만 건 테이블도 높이가 3~4 정도입니다.
+
+범위 조회(`BETWEEN`, `>`, `ORDER BY ... LIMIT`)는 시작 값을 찾은 뒤 **리프끼리 연결된 링크를 따라 옆으로** 읽습니다. 처음부터 다시 내려가지 않습니다.
+
+인덱스가 없으면 리프에 해당하는 모든 데이터 페이지를 처음부터 끝까지 읽어야 합니다(풀 테이블 스캔).
+
+## 코드 (MySQL)
+
+```sql
+-- 인덱스 만들기
+CREATE INDEX idx_order_user_created ON orders (user_id, created_at);
+
+-- 실행 계획 확인: type 이 ref/range 면 인덱스 사용, ALL 이면 풀 스캔
+EXPLAIN SELECT * FROM orders
+WHERE user_id = 42 AND created_at >= '2026-12-01';
+
+-- MySQL 8.0.18+ : 실제 실행 시간과 읽은 행 수까지
+EXPLAIN ANALYZE SELECT * FROM orders WHERE user_id = 42;
+```
+
+```java
+// JPA 엔티티에서 선언 (스키마는 Flyway 등 마이그레이션으로 관리하는 걸 권장)
+@Table(name = "orders", indexes = @Index(name = "idx_order_user_created", columnList = "user_id, created_at"))
+@Entity
+public class Order { ... }
+```
+
+## 언제 무엇을 쓰나
+
+- **WHERE, JOIN, ORDER BY에 자주 쓰는 컬럼**에 인덱스를 겁니다. 카디널리티(값의 다양성)가 높을수록 효과가 큽니다.
+- **복합 인덱스는 왼쪽부터** 씁니다. `(user_id, created_at)` 인덱스는 `user_id` 조건이 있어야 탑니다. `created_at`만으로는 못 씁니다.
+- **인덱스 컬럼을 가공하면 못 탑니다.** `WHERE DATE(created_at) = '2026-12-01'` 대신 `created_at >= '2026-12-01' AND created_at < '2026-12-02'`.
+- **커버링 인덱스**: 조회할 컬럼이 모두 인덱스에 있으면 테이블을 다시 읽지 않습니다(`EXPLAIN`의 Extra에 `Using index`).
+- 인덱스는 **쓰기 비용**이 있습니다. INSERT/UPDATE마다 인덱스도 갱신되니, 안 쓰는 인덱스는 지우세요(`sys.schema_unused_indexes`).
+
+:::caution[대용량 테이블에 인덱스 추가]
+운영 중인 큰 테이블에 인덱스를 추가할 때는 `ALGORITHM=INPLACE, LOCK=NONE`이 되는지 먼저 확인하고, 트래픽이 적은 시간에 하세요. RDS라면 복제 지연과 스토리지 여유도 함께 봐야 합니다.
+:::
+
+## 더 보기
+
+- [MySQL 8.4 Reference — How MySQL Uses Indexes](https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html)
+- [MySQL 8.4 Reference — EXPLAIN Output Format](https://dev.mysql.com/doc/refman/8.4/en/explain-output.html)

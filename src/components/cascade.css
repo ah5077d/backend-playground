@@ -1,0 +1,34 @@
+.tc-flow { display: grid; grid-template-columns: 1fr 2rem 1fr 2rem minmax(7rem, .7fr); align-items: center; padding: 18px 16px 10px; }
+@media (max-width: 680px) {
+  .tc-flow { grid-template-columns: 1fr; gap: 6px; }
+  .tc-link { height: 14px; width: 0 !important; justify-self: center; border-left: 1.5px solid var(--line); border-top: 0 !important; }
+}
+.tc-link { height: 0; border-top: 1.5px solid var(--line); }
+.tc-svc, .tc-ext { border: 1.5px solid var(--hair); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; transition: border-color .2s; }
+.tc-svc strong, .tc-ext strong { font-size: .9rem; }
+.tc-svc .sub, .tc-ext span { font-size: .72rem; color: var(--muted); }
+.tc-svc.full { border-color: var(--bad); }
+.tc-svc.br-open { border-color: var(--bad); border-style: dashed; }
+.tc-ext.slow { border-color: var(--bad); }
+.tc-ext.slow span { color: var(--bad); }
+.tc-threads { display: grid; gap: 3px; margin-top: 2px; }
+.tc-threads i { height: 14px; border-radius: 3px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--hair); transition: background .15s; }
+.tc-threads i.busy { background: var(--a); box-shadow: none; }
+.tc-svc.full .tc-threads i.busy { background: var(--bad); }
+.tc-rates { display: flex; gap: 10px; font-size: .75rem; font-weight: 600; margin-top: 2px; }
+.tc-rates .good { color: var(--good); }
+.tc-rates .warn { color: var(--ink); }
+.tc-rates .bad { color: var(--bad); }
+.tc-chart { display: flex; gap: 2px; align-items: flex-end; height: 5rem; margin: 6px 16px 0; border-bottom: 1px solid var(--hair); }
+.tc-col { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
+.tc-col i { display: block; border-radius: 1px; }
+.tc-col .ok { background: var(--good); opacity: .7; }
+.tc-col .fail { background: var(--bad); }
+.tc-legend { display: flex; gap: 14px; padding: 8px 16px 10px; font-size: .72rem; color: var(--muted); }
+.tc-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.tc-legend .ok::before { background: var(--good); opacity: .7; }
+.tc-legend .fail::before { background: var(--bad); }
+.tc-legend .time { margin-left: auto; }
+.tc-legend .time::before { display: none; }
+.tc-hint { margin-left: 8px; font-size: .75rem; color: var(--muted); }
+.tc-q { color: var(--bad); font-weight: 600; }

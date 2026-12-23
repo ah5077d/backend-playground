@@ -22,6 +22,16 @@ export default defineConfig({
           label: '동시성 · 트랜잭션',
           items: [{ label: '동시 출금과 락', slug: 'concurrency/withdraw-lock' }],
         },
+        {
+          label: 'DB',
+          items: [
+            { label: 'N+1 문제', slug: 'db/n-plus-one' },
+            { label: '인덱스 탐색', slug: 'db/index-btree' },
+          ],
+        },
+        { label: '인프라', items: [{ label: '롤링 업데이트와 Probe', slug: 'infra/rolling-update' }] },
+        { label: '네트워크', items: [{ label: '타임아웃 연쇄', slug: 'network/timeout-cascade' }] },
+        { label: '보안', items: [{ label: 'JWT 해부', slug: 'security/jwt' }] },
       ],
     }),
     react(),

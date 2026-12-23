@@ -1,0 +1,117 @@
+---
+title: 타임아웃 연쇄
+description: 뒤쪽 외부 API 하나가 느려지면 앞쪽 서버의 스레드가 바닥나서, 상관없는 기능까지 죽는 과정을 봅니다
+---
+
+import TimeoutCascade from '../../../components/TimeoutCascade.tsx';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+주문 서버가 결제 서버를 부르고, 결제 서버는 외부 결제사를 부릅니다. 어느 날 외부 결제사가 느려졌습니다. 그런데 장애는 **결제와 상관없는 상품 조회**에서 먼저 터집니다.
+
+## 조작해 보기
+
+재생한 뒤 외부 결제사 응답 시간을 3초 이상으로 올려 보세요. 보호 장치를 바꾸면서 **상품 조회 성공률**이 어떻게 되는지 보면 됩니다.
+
+<TimeoutCascade client:visible />
+
+:::note[단순화한 부분]
+요청 수, 스레드 수, 서킷 브레이커 기준(최근 10건 중 50% 실패 시 3초간 열림)은 그림을 보기 쉽게 정한 값입니다. 실제 값은 서비스 트래픽에 맞게 정해야 합니다.
+:::
+
+## 왜 이런 일이 생기나
+
+Spring MVC(Tomcat)는 요청 하나에 스레드 하나를 씁니다. 외부 호출을 기다리는 동안에도 그 스레드는 **아무 일도 못 하고 붙잡혀** 있습니다.
+
+1. 외부 결제사가 5초씩 걸림
+2. 주문 요청이 주문 서버 스레드를 5초씩 붙잡음
+3. 새 요청이 계속 들어오니 스레드가 금방 바닥남
+4. 이제 **상품 조회 요청도 스레드를 못 받아서** 실패
+
+타임아웃을 걸면 기다리는 시간의 상한이 생겨서 스레드가 일찍 돌아옵니다. 서킷 브레이커는 한 걸음 더 나아가, 실패가 계속되면 **아예 호출하지 않고 바로 실패**시킵니다. 느린 쪽을 기다리느라 쓰는 자원이 거의 없어지고, 외부 결제사도 회복할 시간을 얻습니다.
+
+| 보호 장치 | 느린 외부 호출이 붙잡는 시간 | 상관없는 기능 | 외부 쪽 부담 |
+| --- | --- | --- | --- |
+| 없음 | 응답 올 때까지 (무한일 수도) | 같이 죽음 | 계속 몰림 |
+| 타임아웃 | 타임아웃 값까지 | 대부분 살아남음 | 계속 몰림 |
+| 타임아웃 + 서킷 브레이커 | 서킷 열리면 거의 0 | 살아남음 | 줄어듦 |
+
+## 코드 (Spring Boot)
+
+<Tabs>
+  <TabItem label="RestClient 타임아웃">
+```java
+@Bean
+RestClient paymentClient(RestClient.Builder builder) {
+    HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofMillis(500))     // 연결 맺기
+            .build();
+    var factory = new JdkClientHttpRequestFactory(http);
+    factory.setReadTimeout(Duration.ofSeconds(1));      // 응답 기다리기
+
+    return builder
+            .baseUrl("https://pg.example.com")
+            .requestFactory(factory)
+            .build();
+}
+```
+  </TabItem>
+  <TabItem label="Resilience4j 서킷 브레이커">
+```java
+@Service
+class PaymentService {
+
+    @CircuitBreaker(name = "pg", fallbackMethod = "payLater")
+    public PayResult pay(PayCommand cmd) {
+        return paymentClient.post().uri("/pay").body(cmd).retrieve().body(PayResult.class);
+    }
+
+    // 서킷이 열렸거나 호출이 실패했을 때
+    PayResult payLater(PayCommand cmd, Throwable t) {
+        return PayResult.pending(cmd.orderId());   // 결제 대기로 두고 나중에 확인
+    }
+}
+```
+```yaml
+resilience4j:
+  circuitbreaker:
+    instances:
+      pg:
+        sliding-window-size: 20
+        failure-rate-threshold: 50          # 실패율 50% 넘으면 열림
+        slow-call-duration-threshold: 1s
+        slow-call-rate-threshold: 50        # 느린 호출도 실패로 셈
+        wait-duration-in-open-state: 10s    # 10초 뒤 반열림으로 시험
+        permitted-number-of-calls-in-half-open-state: 3
+```
+  </TabItem>
+  <TabItem label="Bulkhead (스레드 격리)">
+```java
+// 결제 호출이 쓸 수 있는 동시 실행 수를 따로 묶어 둠
+// → 결제가 막혀도 나머지 기능이 쓸 스레드는 남음
+@Bulkhead(name = "pg")
+@CircuitBreaker(name = "pg", fallbackMethod = "payLater")
+public PayResult pay(PayCommand cmd) { ... }
+```
+```yaml
+resilience4j:
+  bulkhead:
+    instances:
+      pg:
+        max-concurrent-calls: 20
+        max-wait-duration: 0
+```
+  </TabItem>
+</Tabs>
+
+## 언제 무엇을 쓰나
+
+- **모든 외부 호출에 타임아웃을 거세요.** HTTP 클라이언트, DB 커넥션 풀(`connectionTimeout`), Redis 등 기본값이 무한이거나 너무 긴 게 많습니다.
+- **타임아웃은 바깥쪽일수록 길게.** 주문 서버의 타임아웃이 결제 서버보다 짧으면, 결제는 성공했는데 주문은 실패로 끝나는 상황이 생깁니다. 돈이 움직이는 호출은 타임아웃 후 **결과를 다시 조회하는 흐름**(멱등 키, 상태 조회 API)이 꼭 필요합니다.
+- **재시도는 조심해서.** 느려진 서비스에 재시도까지 몰리면 더 느려집니다. 재시도는 횟수를 작게, 간격을 늘려 가며(exponential backoff + jitter), 서킷 브레이커 안쪽에 둡니다.
+- 외부 의존성이 여러 개면 **Bulkhead**로 의존성마다 동시 실행 수를 나눠, 하나가 막혀도 다른 기능이 쓸 자원을 남겨 둡니다.
+
+## 더 보기
+
+- [Resilience4j — CircuitBreaker](https://resilience4j.readme.io/docs/circuitbreaker)
+- [Spring Framework — RestClient](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#rest-restclient)
+- [AWS Builders' Library — Timeouts, retries, and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)

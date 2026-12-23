@@ -1,0 +1,32 @@
+.ru-rep { font-size: .8rem; color: var(--muted); }
+.ru-probe input { accent-color: var(--ink); }
+.ru-invalid { padding: 2.5rem 16px; margin: 0; text-align: center; color: var(--bad); }
+.ru-pods { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; min-height: 6.2rem; align-content: flex-start; }
+.ru-pod { width: 7.4rem; padding: 8px 10px; border-radius: 9px; border: 1.5px solid var(--hair); display: flex; flex-direction: column; gap: 2px; transition: all .3s; }
+.ru-pod .id { font-size: .82rem; font-weight: 600; }
+.ru-pod .ph { font-size: .7rem; color: var(--muted); }
+.ru-pod.v1 { border-color: var(--b); }
+.ru-pod.v1 .id { color: var(--b); }
+.ru-pod.v2 { border-color: var(--a); }
+.ru-pod.v2 .id { color: var(--a); }
+.ru-pod.ready.v1 { background: var(--b-soft); }
+.ru-pod.ready.v2 { background: var(--a-soft); }
+.ru-pod.starting { border-style: dashed; }
+.ru-pod.broken { border-style: dashed; border-color: var(--bad); background: var(--bad-soft); }
+.ru-pod.broken .ph { color: var(--bad); }
+.ru-pod.terminating { opacity: .45; border-style: dotted; }
+.ru-chart { position: relative; display: flex; gap: 4px; align-items: flex-end; height: 7.5rem; margin: 0 16px; padding-top: 6px; border-bottom: 1px solid var(--hair); }
+.ru-min { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); pointer-events: none; }
+.ru-min span { position: absolute; right: 0; top: -1.15rem; font-size: .68rem; color: var(--muted); background: var(--panel); padding-left: 4px; }
+.ru-col { flex: 1; max-width: 2.4rem; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; border: 0; padding: 0; background: none; opacity: .28; border-radius: 4px 4px 0 0; }
+.ru-col.seen { opacity: .75; }
+.ru-col.now { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 2px; }
+.ru-col i { display: block; width: 100%; border-radius: 2px; }
+.ru-col .v1 { background: var(--b); }
+.ru-col .v2 { background: var(--a); }
+.ru-col .err { background: var(--bad); }
+.ru-legend { display: flex; gap: 14px; padding: 8px 16px 12px; font-size: .72rem; color: var(--muted); }
+.ru-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.ru-legend .v1::before { background: var(--b); }
+.ru-legend .v2::before { background: var(--a); }
+.ru-legend .err::before { background: var(--bad); }
